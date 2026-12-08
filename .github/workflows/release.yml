@@ -4,8 +4,9 @@
 # To release: bump "version" in package.json, commit, then push a matching tag:
 #   git tag v1.2.0 && git push origin v1.2.0
 #
-# The release stays a draft until all three builds finish, so installed apps
-# never see a half-uploaded release.
+# The release stays a draft until all builds finish, so installed apps never see
+# a half-uploaded release. The Mac build is skipped (with a warning) until the
+# Apple signing secrets are added, so Windows and Linux can still ship.
 
 name: Release
 
@@ -20,7 +21,7 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tag must match package.json version
         run: |
           v="v$(node -p 'require("./package.json").version')"
@@ -42,14 +43,15 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
 
       - name: Check Apple signing secrets
+        id: mac
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -64,10 +66,12 @@ jobs:
             [ -n "${!n}" ] || missing="$missing $n"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Mac signing secrets missing (see README, 'Mac signing'):$missing"; exit 1
+            echo "::warning::Mac build skipped, signing secrets missing (see README, 'Mac signing'):$missing"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build and upload
+        if: steps.mac.outputs.skip != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

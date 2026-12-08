@@ -41,7 +41,8 @@ token. The app carries no API key.
 ## Mac signing
 
 Mac updates install only when the app is signed and notarized with an Apple
-Developer ID. The Mac build needs these repository secrets
+Developer ID. Until these secrets exist, the release skips the Mac build (with
+a warning) and publishes Windows and Linux only. The Mac build needs these repository secrets
 (Settings → Secrets and variables → Actions):
 
 | Secret | What it is |

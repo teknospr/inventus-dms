@@ -1,6 +1,6 @@
 {
   "name": "inventus-dms",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Inventus DMS",
   "main": "main.js",
   "author": "Inventus Corp",
@@ -28,7 +28,6 @@
     "files": [
       "main.js",
       "preload.js",
-      "capture-preload.js",
       "config.js",
       "updater.js",
       "browser-monitor.js",
@@ -103,12 +102,12 @@
   },
   "dependencies": {
     "electron-store": "8.1.0",
-    "electron-updater": "6.3.9",
-    "sql.js": "1.14.1",
-    "systeminformation": "5.31.6"
+    "electron-updater": "6.8.11",
+    "sql.js": "1.17.0",
+    "systeminformation": "5.33.32"
   },
   "devDependencies": {
-    "electron": "28.3.3",
-    "electron-builder": "25.1.8"
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
   }
 }

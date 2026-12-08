@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, desktopCapturer } = require('electron');
 const path = require('path');
 const https = require('https');
 const http = require('http');
@@ -17,7 +17,6 @@ const store = new Store({ name: 'inventus-dms' });
 
 let mainWindow    = null;
 let statusWindow  = null;
-let captureWindow = null;
 let tray          = null;
 let heartbeatTimer      = null;
 let statsTimer          = null;
@@ -295,49 +294,30 @@ function startHeartbeat() {
 }
 
 // ── Screenshot capture ────────────────────────────────────────────────────────
-function ensureCaptureWindow() {
-  if (captureWindow && !captureWindow.isDestroyed()) return;
-  captureWindow = new BrowserWindow({
-    icon: APP_ICON,
-    width: 1, height: 1, show: false, skipTaskbar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'capture-preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      offscreen: true,
+// Captured in the main process: Electron no longer allows screen capture from a
+// window's preload, which silently broke screenshots on newer versions.
+async function captureAndUpload() {
+  const serverUrl = store.get('serverUrl');
+  const machineId = getMachineId();
+  if (!serverUrl) throw new Error('No server URL configured');
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: 1920, height: 1080 },
+  });
+  if (!sources.length) throw new Error('No screens found');
+  const pngBuffer = sources[0].thumbnail.toPNG();
+  if (!pngBuffer.length) throw new Error('Screen capture returned an empty image (screen-recording permission?)');
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  return httpPostBinary(
+    `${serverUrl}/api/dms/screenshots`,
+    {
+      ...authHeaders(),
+      'x-machine-id': machineId,
+      'x-timestamp': timestamp,
+      'x-workstation-name': store.get('workstationName') || machineId,
     },
-  });
-  captureWindow.loadFile(path.join(__dirname, 'renderer', 'capture.html'));
-}
-
-function captureAndUpload() {
-  return new Promise((resolve, reject) => {
-    const serverUrl = store.get('serverUrl');
-    const machineId = getMachineId();
-    if (!serverUrl) return reject(new Error('No server URL configured'));
-    ensureCaptureWindow();
-    const timeout = setTimeout(() => reject(new Error('Screenshot capture timed out')), 15000);
-    ipcMain.once('capture-result', async (_e, result) => {
-      clearTimeout(timeout);
-      if (result.error) return reject(new Error(result.error));
-      try {
-        const pngBuffer = Buffer.from(result.pngArray);
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const res = await httpPostBinary(
-          `${serverUrl}/api/dms/screenshots`,
-          {
-            ...authHeaders(),
-            'x-machine-id': machineId,
-            'x-timestamp': timestamp,
-            'x-workstation-name': store.get('workstationName') || machineId,
-          },
-          pngBuffer
-        );
-        resolve(res);
-      } catch (err) { reject(err); }
-    });
-    captureWindow.webContents.send('capture-now', { width: 1920, height: 1080 });
-  });
+    pngBuffer
+  );
 }
 
 function startScreenshots() {
